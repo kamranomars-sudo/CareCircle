@@ -9,11 +9,12 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
 
-class AddEditTaskActivity : AppCompatActivity() {
+class AddEditTaskActivity : CareActivity() {
 
     private lateinit var title: TextInputEditText
     private lateinit var dueDate: TextInputEditText
     private lateinit var assignee: TextInputEditText
+    private lateinit var notes: TextInputEditText
 
     private lateinit var saveButton: MaterialButton
     private lateinit var deleteButton: MaterialButton
@@ -30,6 +31,7 @@ class AddEditTaskActivity : AppCompatActivity() {
         title = findViewById(R.id.etTaskTitle)
         dueDate = findViewById(R.id.etDueDate)
         assignee = findViewById(R.id.etAssignee)
+        notes = findViewById(R.id.etNotes)
 
         saveButton = findViewById(R.id.btnSaveTask)
         deleteButton = findViewById(R.id.btnDeleteTask)
@@ -37,13 +39,15 @@ class AddEditTaskActivity : AppCompatActivity() {
         database = CareCircleDatabase.getDatabase(this)
 
         taskId = intent.getIntExtra("TASK_ID", 0)
+        deleteButton.isEnabled = false
+        saveButton.isEnabled = taskId == 0
 
         findViewById<TextView>(R.id.tvBack).setOnClickListener {
             finish()
         }
 
         if (taskId != 0) {
-            loadTask()
+            loadTask(savedInstanceState == null)
         }
 
         saveButton.setOnClickListener {
@@ -51,11 +55,11 @@ class AddEditTaskActivity : AppCompatActivity() {
         }
 
         deleteButton.setOnClickListener {
-            deleteTask()
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Delete task?").setNegativeButton("Cancel",null).setPositiveButton("Delete") { _,_ -> deleteTask() }.show()
         }
     }
 
-    private fun loadTask() {
+    private fun loadTask(populateFields: Boolean) {
 
         lifecycleScope.launch {
 
@@ -65,9 +69,13 @@ class AddEditTaskActivity : AppCompatActivity() {
 
                 existingTask = task
 
+                if (populateFields) {
                 title.setText(task.title)
                 dueDate.setText(task.dueDate)
                 assignee.setText(task.assignee)
+                notes.setText(task.notes)
+                }
+                saveButton.isEnabled = true
 
                 saveButton.text = "Update Task"
                 deleteButton.isEnabled = true
@@ -96,6 +104,7 @@ class AddEditTaskActivity : AppCompatActivity() {
             return
         }
 
+        saveButton.isEnabled = false
         lifecycleScope.launch {
 
             if (taskId == 0) {
@@ -103,7 +112,8 @@ class AddEditTaskActivity : AppCompatActivity() {
                 val newTask = Task(
                     title = taskTitle,
                     dueDate = taskDate,
-                    assignee = taskAssignee
+                    assignee = taskAssignee,
+                    notes = notes.text.toString().trim()
                 )
 
                 database.taskDao().insertTask(newTask)
@@ -121,7 +131,8 @@ class AddEditTaskActivity : AppCompatActivity() {
                 val updatedTask = oldTask.copy(
                     title = taskTitle,
                     dueDate = taskDate,
-                    assignee = taskAssignee
+                    assignee = taskAssignee,
+                    notes = notes.text.toString().trim()
                 )
 
                 database.taskDao().updateTask(updatedTask)

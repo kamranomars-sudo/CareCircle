@@ -2,118 +2,55 @@ package com.example.carecircle
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.CheckBox
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import android.widget.LinearLayout
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.launch
 
-class TasksActivity : AppCompatActivity() {
-
-    private lateinit var taskTitle: TextView
-    private lateinit var taskDetails: TextView
-    private lateinit var taskCheckBox: CheckBox
-    private lateinit var taskCard: MaterialCardView
-    private lateinit var database: CareCircleDatabase
-
-    private var currentTask: Task? = null
-
+class TasksActivity : CareActivity() {
+    private lateinit var ui: CareUi
+    private lateinit var list: LinearLayout
+    private var tasks = emptyList<Task>()
+    private var query = ""
+    private var filter = "all"
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_tasks)
-
-        taskTitle = findViewById(R.id.tvTask1Title)
-        taskDetails = findViewById(R.id.tvTask1Details)
-        taskCheckBox = findViewById(R.id.checkTask1)
-        taskCard = findViewById(R.id.cardTask1)
-
-        database = CareCircleDatabase.getDatabase(this)
-
-        findViewById<TextView>(R.id.tvBack).setOnClickListener {
-            finish()
-        }
-
-        findViewById<MaterialButton>(R.id.btnAddTask).setOnClickListener {
-            val intent = Intent(this, AddEditTaskActivity::class.java)
-            startActivity(intent)
-        }
-
-        taskCard.setOnClickListener {
-            val task = currentTask ?: return@setOnClickListener
-
-            val intent = Intent(this, AddEditTaskActivity::class.java)
-            intent.putExtra("TASK_ID", task.id)
-            startActivity(intent)
-        }
-
-        taskCheckBox.setOnCheckedChangeListener { _, isChecked ->
-            updateCompletion(isChecked)
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        loadLatestTask()
-    }
-
-    private fun loadLatestTask() {
-        lifecycleScope.launch {
-
-            val tasks = database.taskDao().getAllTasks()
-
-            if (tasks.isNotEmpty()) {
-
-                val task = tasks.first()
-                currentTask = task
-
-                taskCard.visibility = View.VISIBLE
-                taskTitle.text = task.title
-
-                taskDetails.text = when {
-                    task.dueDate.isNotBlank() &&
-                            task.assignee.isNotBlank() ->
-                        "${task.dueDate}  •  Assigned to ${task.assignee}"
-
-                    task.dueDate.isNotBlank() ->
-                        task.dueDate
-
-                    task.assignee.isNotBlank() ->
-                        "Assigned to ${task.assignee}"
-
-                    else ->
-                        "New care task"
-                }
-
-                taskCheckBox.setOnCheckedChangeListener(null)
-                taskCheckBox.isChecked = task.completed
-
-                taskCheckBox.setOnCheckedChangeListener { _, isChecked ->
-                    updateCompletion(isChecked)
-                }
-
-            } else {
-
-                currentTask = null
-                taskCard.visibility = View.GONE
+        ui=CareUi(this,"Care Tasks","Keep track of every care responsibility.")
+        ui.field("Search tasks").doAfterTextChanged { query=it.toString();render() }
+        val filters=android.widget.RadioGroup(this).apply { orientation=LinearLayout.HORIZONTAL }
+        listOf("All","Open","Completed").forEachIndexed { index,label ->
+            val radio=android.widget.RadioButton(this).apply {
+                id=listOf(R.id.btnAll,R.id.btnOpen,R.id.btnCompleted)[index];text=label
+                layoutParams=LinearLayout.LayoutParams(0,-2,1f)
             }
+            filters.addView(radio)
         }
+        filters.check(R.id.btnAll)
+        filters.setOnCheckedChangeListener { _,id -> filter=listOf("all","open","completed")[listOf(R.id.btnAll,R.id.btnOpen,R.id.btnCompleted).indexOf(id)];render() }
+        ui.body.addView(filters)
+        ui.button("Add Task") { startActivity(Intent(this,AddEditTaskActivity::class.java)) }
+        list=ui.container()
     }
-
-    private fun updateCompletion(isChecked: Boolean) {
-        val task = currentTask ?: return
-
-        if (task.completed == isChecked) {
-            return
-        }
-
-        lifecycleScope.launch {
-            database.taskDao()
-                .updateTaskCompletion(task.id, isChecked)
-
-            currentTask = task.copy(completed = isChecked)
+    override fun onResume() { super.onResume();reload() }
+    private fun reload() { lifecycleScope.launch {
+        tasks=CareCircleDatabase.getDatabase(this@TasksActivity).taskDao().getAllTasks();render()
+    } }
+    private fun render() {
+        if(!::list.isInitialized)return
+        list.removeAllViews()
+        val visible=tasks.filter { CareValidation.matchesTask(it,query,filter) }
+        if(visible.isEmpty()) ui.text(if(tasks.isEmpty()) "No tasks yet. Add your first care task." else "No matching tasks.",parent=list)
+        visible.forEach { task ->
+            val edit={ startActivity(Intent(this,AddEditTaskActivity::class.java).putExtra("TASK_ID",task.id)) }
+            val card=ui.card(list,task.title,listOf(task.dueDate,task.assignee.takeIf { it.isNotBlank() }?.let { "Assigned to $it" } ?: "",task.notes).filter { it.isNotBlank() }.joinToString("\n"),edit)
+            val check=CheckBox(this).apply { text="Completed";isChecked=task.completed;contentDescription="Complete ${task.title}" }
+            card.addView(check)
+            check.setOnCheckedChangeListener { _,checked ->
+                check.isEnabled=false
+                lifecycleScope.launch { CareCircleDatabase.getDatabase(this@TasksActivity).taskDao().updateTaskCompletion(task.id,checked);reload() }
+            }
+            ui.button("Edit ${task.title}",false,card,edit)
         }
     }
 }

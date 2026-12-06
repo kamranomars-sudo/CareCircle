@@ -3,54 +3,20 @@ package com.example.carecircle
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.button.MaterialButton
 
-class AppointmentMapActivity : AppCompatActivity() {
-
-    private lateinit var tvMapAddress: TextView
-    private var appointmentAddress: String = "Hamilton Family Health Centre"
-
+class AppointmentMapActivity : CareActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_appointment_map)
-
-        tvMapAddress = findViewById(R.id.tvMapAddress)
-
-        appointmentAddress =
-            intent.getStringExtra("appointment_address")
-                ?.takeIf { it.isNotBlank() }
-                ?: "Hamilton Family Health Centre"
-
-        tvMapAddress.text = appointmentAddress
-
-        findViewById<TextView>(R.id.btnBack).setOnClickListener {
-            finish()
+        val address=intent.getStringExtra("appointment_address")?.trim().orEmpty()
+        val ui=CareUi(this,"Appointment Location","Open the location or directions in Google Maps.")
+        if(address.isBlank()) { ui.text("No address provided. Add an appointment address first.");return }
+        ui.text(address,21,true)
+        ui.button("Show Location on Map") {
+            openExternal(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(address)}")))
         }
-
-        findViewById<MaterialButton>(R.id.btnDirections).setOnClickListener {
-            openDirections()
+        ui.button("Get Directions") {
+            openExternal(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(address)}&travelmode=driving")))
         }
-    }
-
-    private fun openDirections() {
-
-        val uri = Uri.parse(
-            "geo:0,0?q=${Uri.encode(appointmentAddress)}"
-        )
-
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-
-        if (intent.resolveActivity(packageManager) != null) {
-            startActivity(intent)
-        } else {
-            Toast.makeText(
-                this,
-                "No maps application found",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        ui.text("Google Maps uses your current location as the starting point when location is available. Internet access and a browser or map app are required.")
     }
 }

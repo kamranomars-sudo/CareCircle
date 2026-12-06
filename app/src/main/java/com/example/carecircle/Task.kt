@@ -14,5 +14,6 @@ data class Task(
 
     val assignee: String,
 
-    val completed: Boolean = false
+    val completed: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "''") val notes: String = ""
 )

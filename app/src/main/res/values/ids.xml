@@ -1,0 +1,6 @@
+<resources>
+    <item name="moodGroup" type="id" />
+    <item name="moodGood" type="id" />
+    <item name="moodOkay" type="id" />
+    <item name="moodNotWell" type="id" />
+</resources>
